@@ -1,16 +1,22 @@
-import fs from 'node:fs/promises'
-import path from 'node:path'
+import { randomUUID } from 'node:crypto'
 import exifr from 'exifr'
-import { uploadsDir } from '../config/path.ts'
 import * as photoModel from '../models/photo.models.ts'
+import * as photoStorage from '../storage/photostorage.ts'
 import type { Photo, PhotoView } from '../types/photo.ts'
 
-type UploadedFile = { path: string; filename: string; originalname: string }
+type UploadedFile = { buffer: Buffer; originalname: string; mimetype: string }
+
+// We choose the file name's ending from the file type, never from what the user sent
+const extensions: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+}
 
 // Best guess of when the photo was taken: EXIF date, then the file's own date, then now
-async function findTakenAt(filePath: string, lastModified: number | null): Promise<Date> {
+async function findTakenAt(data: Buffer, lastModified: number | null): Promise<Date> {
   try {
-    const exif = await exifr.parse(filePath, ['DateTimeOriginal'])
+    const exif = await exifr.parse(data, ['DateTimeOriginal'])
     if (exif?.DateTimeOriginal instanceof Date) return exif.DateTimeOriginal
   } catch {
     // no readable EXIF data: fall through
@@ -19,15 +25,14 @@ async function findTakenAt(filePath: string, lastModified: number | null): Promi
 }
 
 export async function addPhoto(file: UploadedFile, lastModified: number | null): Promise<Photo> {
-  const takenAt = await findTakenAt(file.path, lastModified)
+  const takenAt = await findTakenAt(file.buffer, lastModified)
+  const filename = randomUUID() + (extensions[file.mimetype] ?? '')
+
+  await photoStorage.uploadFile(filename, file.buffer, file.mimetype)
   try {
-    return await photoModel.insertPhoto({
-      filename: file.filename,
-      originalName: file.originalname,
-      takenAt,
-    })
+    return await photoModel.insertPhoto({ filename, originalName: file.originalname, takenAt })
   } catch (error) {
-    await fs.unlink(file.path).catch(() => {}) // don't leave an orphan file behind
+    await photoStorage.deleteFile(filename).catch(() => {}) // don't leave an orphan file behind
     throw error
   }
 }
@@ -51,13 +56,15 @@ export function restore(id: string) {
 export async function deleteForever(id: string): Promise<boolean> {
   const filename = await photoModel.removeTrashedPhoto(id)
   if (!filename) return false
-  await fs.unlink(path.join(uploadsDir, filename)).catch(() => {})
+  await photoStorage.deleteFile(filename).catch((error) => {
+    console.error('Could not delete the file from storage:', filename, error)
+  })
   return true
 }
 
-// Where the file is on disk, and the name the user should get when downloading
-export async function getDownload(id: string) {
+// The address the browser is sent to, so it saves the original file under its original name
+export async function getDownloadUrl(id: string): Promise<string | null> {
   const photo = await photoModel.findPhoto(id)
   if (!photo) return null
-  return { filePath: path.join(uploadsDir, photo.filename), name: photo.originalName }
+  return photoStorage.downloadUrl(photo.filename, photo.originalName)
 }

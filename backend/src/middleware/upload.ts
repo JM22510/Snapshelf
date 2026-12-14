@@ -7,13 +7,8 @@ const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"])
 
 
 export const upload = multer({
-    storage: multer.diskStorage({
-        destination: uploadsDir,
-        filename: (_req, file, cb) => {
-            cb(null, randomUUID() + path.extname(file.originalname).toLocaleLowerCase)
-        },
-    }),
-    limits: {fileSize: 10 * 1024 * 1024},
+    storage: multer.memoryStorage(), // keep the file in memory (req.file.buffer), not on disk
+    limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
+  // Not an allowed type? Skip the file; the controller will answer with an error
     fileFilter: (_req, file, cb) => cb(null, allowedTypes.has(file.mimetype)),
 })
-

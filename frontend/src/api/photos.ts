@@ -2,7 +2,7 @@ import type { Photo, PhotoView } from "../types/photo";
 import { API_URL, request } from "./client";
 
 export function photoSrc(photo: Photo) {
-    return `${API_URL}${photo.url}`
+    return photo.url
 }
 
 export function getPhotos(view: PhotoView) {

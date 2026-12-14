@@ -53,10 +53,10 @@ export async function deleteForever(req: Request<{ id: string }>, res: Response)
 }
 
 export async function downloadPhoto(req: Request<{ id: string }>, res: Response) {
-  const file = await photoService.getDownload(req.params.id)
-  if (!file) {
+  const url = await photoService.getDownloadUrl(req.params.id)
+  if (!url) {
     res.status(404).json({ error: 'Photo not found.' })
     return
   }
-  res.download(file.filePath, file.name) // sends the file with a "save as" header
+  res.redirect(url) // the browser follows this and saves the file
 }

@@ -1,5 +1,6 @@
 import { supabase } from '../config/supabase.ts'
 import type { Photo, PhotoView } from '../types/photo.ts'
+import { publicUrl } from '../storage/photostorage.ts'
 
 // One row exactly as it looks in the database (snake_case)
 type PhotoRow = {
@@ -18,7 +19,7 @@ function toPhoto(row: PhotoRow): Photo {
     id: row.id,
     filename: row.filename,
     originalName: row.original_name,
-    url: `/uploads/${row.filename}`,
+    url: publicUrl(row.filename), 
     takenAt: row.taken_at,
     uploadedAt: row.uploaded_at,
     isFavorite: row.is_favorite,
